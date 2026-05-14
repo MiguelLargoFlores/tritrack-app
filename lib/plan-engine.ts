@@ -342,16 +342,70 @@ function buildSwimmingSessions(phase: string, isRecovery: boolean, weekHours: nu
   return sessions.sort(sortByDay);
 }
 
+// ─── Dual-sport session builders ──────────────────────────────────────────────
+
+function buildRunCycleSessions(phase: string, isRecovery: boolean, weekHours: number, profile: AthleteProfile): Session[] {
+  const t = weekHours * 60;
+  const bikeInt = isRecovery ? "Z1-Z2" : phase === "Base" ? "Z2-Z3" : phase === "Build" ? "Z3-Z4" : "Z4-Z5";
+  const runInt  = isRecovery ? "Z1-Z2" : phase === "Base" ? "Z2" : phase === "Build" ? "Z3-Z4" : "Z4";
+  const sessions: Session[] = [
+    { day: "Martes",   sport: "ciclismo", type: isRecovery ? "Rodaje suave" : "Intervalos bici",                          duration: Math.max(30, Math.round(t * 0.22)), intensity: bikeInt, description: "Series en bici + vuelta a calma",         detail: buildBikeDetail(phase, isRecovery, "intervals",  profile, Math.round(t * 0.22)) },
+    { day: "Jueves",   sport: "carrera",  type: isRecovery ? "Trote suave"  : phase === "Base" ? "Tempo suave" : "Umbral", duration: Math.max(25, Math.round(t * 0.18)), intensity: runInt,  description: "Trabajo de tempo o umbral corriendo",    detail: buildRunDetail( phase, isRecovery, "tempo",      profile, Math.round(t * 0.18)) },
+    { day: "Sábado",   sport: "ciclismo", type: isRecovery ? "Fondo suave"  : "Fondo en bici",                            duration: Math.max(45, Math.round(t * 0.35)), intensity: "Z2-Z3", description: "Fondo largo en bici aeróbico o con bloques", detail: buildBikeDetail(phase, isRecovery, "long",       profile, Math.round(t * 0.35)) },
+    { day: "Domingo",  sport: "carrera",  type: isRecovery ? "Trote regenerativo" : "Rodaje largo",                       duration: Math.max(30, Math.round(t * 0.25)), intensity: "Z2",    description: "Rodaje largo aeróbico",                  detail: buildRunDetail( phase, isRecovery, "long",       profile, Math.round(t * 0.25)) },
+  ];
+  if (!isRecovery) sessions.push({ day: "Miércoles", sport: "fuerza", type: "Fuerza funcional", duration: 45, intensity: "—", description: "Core, pierna y estabilizadores", detail: buildStrengthDetail() });
+  return sessions.sort(sortByDay);
+}
+
+function buildRunSwimSessions(phase: string, isRecovery: boolean, weekHours: number, profile: AthleteProfile): Session[] {
+  const t = weekHours * 60;
+  const swimInt = isRecovery ? "Z1-Z2" : phase === "Base" ? "Z2-Z3" : phase === "Build" ? "Z3-Z4" : "Z4-Z5";
+  const runInt  = isRecovery ? "Z1-Z2" : phase === "Base" ? "Z2" : phase === "Build" ? "Z3-Z4" : "Z4";
+  const sessions: Session[] = [
+    { day: "Lunes",     sport: "natacion", type: isRecovery ? "Recuperación técnica" : "Técnica + aeróbico",               duration: Math.max(25, Math.round(t * 0.22)), intensity: swimInt, description: "Técnica y series aeróbicas de natación",   detail: buildSwimDetail(phase, isRecovery, 1, profile, Math.round(t * 0.22)) },
+    { day: "Martes",    sport: "carrera",  type: isRecovery ? "Trote suave" : phase === "Base" ? "Series aeróbicas" : "Intervalos", duration: Math.max(25, Math.round(t * 0.20)), intensity: runInt,  description: "Series de carrera + vuelta a calma", detail: buildRunDetail( phase, isRecovery, "intervals", profile, Math.round(t * 0.20)) },
+    { day: "Miércoles", sport: "natacion", type: isRecovery ? "Aeróbico suave" : "Series umbral",                          duration: Math.max(25, Math.round(t * 0.28)), intensity: swimInt, description: "Series de umbral en piscina",              detail: buildSwimDetail(phase, isRecovery, 2, profile, Math.round(t * 0.28)) },
+    { day: "Jueves",    sport: "carrera",  type: isRecovery ? "Rodaje suave"  : phase === "Base" ? "Tempo suave" : "Umbral", duration: Math.max(25, Math.round(t * 0.15)), intensity: runInt,  description: "Trabajo de tempo o umbral",              detail: buildRunDetail( phase, isRecovery, "tempo",      profile, Math.round(t * 0.15)) },
+    { day: "Domingo",   sport: "carrera",  type: isRecovery ? "Trote regenerativo" : "Rodaje largo",                       duration: Math.max(30, Math.round(t * 0.25)), intensity: "Z2",    description: "Rodaje largo aeróbico",                  detail: buildRunDetail( phase, isRecovery, "long",       profile, Math.round(t * 0.25)) },
+  ];
+  if (!isRecovery) sessions.push({ day: "Viernes", sport: "fuerza", type: "Fuerza funcional", duration: 40, intensity: "—", description: "Core, glúteos y estabilizadores", detail: buildStrengthDetail() });
+  return sessions.sort(sortByDay);
+}
+
+function buildCycleSwimSessions(phase: string, isRecovery: boolean, weekHours: number, profile: AthleteProfile): Session[] {
+  const t = weekHours * 60;
+  const bikeInt = isRecovery ? "Z1-Z2" : phase === "Base" ? "Z2-Z3" : phase === "Build" ? "Z3-Z4" : "Z4-Z5";
+  const swimInt = isRecovery ? "Z1-Z2" : phase === "Base" ? "Z2-Z3" : phase === "Build" ? "Z3-Z4" : "Z4-Z5";
+  const sessions: Session[] = [
+    { day: "Lunes",     sport: "natacion", type: isRecovery ? "Recuperación técnica" : "Técnica + aeróbico",                          duration: Math.max(25, Math.round(t * 0.22)), intensity: swimInt,  description: "Técnica y series aeróbicas",           detail: buildSwimDetail(phase, isRecovery, 1, profile, Math.round(t * 0.22)) },
+    { day: "Martes",    sport: "ciclismo", type: isRecovery ? "Rodaje suave" : "Intervalos bici",                                     duration: Math.max(30, Math.round(t * 0.23)), intensity: bikeInt,  description: "Series principales en bici",           detail: buildBikeDetail(phase, isRecovery, "intervals", profile, Math.round(t * 0.23)) },
+    { day: "Miércoles", sport: "natacion", type: isRecovery ? "Aeróbico suave" : "Series umbral",                                     duration: Math.max(25, Math.round(t * 0.25)), intensity: swimInt,  description: "Series de umbral en piscina",          detail: buildSwimDetail(phase, isRecovery, 2, profile, Math.round(t * 0.25)) },
+    { day: "Jueves",    sport: "ciclismo", type: isRecovery ? "Rodaje suave" : phase === "Base" ? "Sweet spot" : "Tempo / FTP",       duration: Math.max(30, Math.round(t * 0.18)), intensity: bikeInt,  description: "Sweet spot o trabajo de umbral en bici", detail: buildBikeDetail(phase, isRecovery, "sweetspot", profile, Math.round(t * 0.18)) },
+    { day: "Sábado",    sport: "ciclismo", type: isRecovery ? "Fondo suave" : "Fondo en bici",                                        duration: Math.max(40, Math.round(t * 0.12)), intensity: "Z2-Z3",  description: "Fondo largo aeróbico",                 detail: buildBikeDetail(phase, isRecovery, "long",      profile, Math.round(t * 0.12)) },
+  ];
+  if (!isRecovery) sessions.push({ day: "Viernes", sport: "fuerza", type: "Fuerza funcional", duration: 45, intensity: "—", description: "Core, pierna y hombros", detail: buildStrengthDetail() });
+  return sessions.sort(sortByDay);
+}
+
 // ─── Session builder ───────────────────────────────────────────────────────────
 
 function buildSessions(
   phase: string, isRecovery: boolean, weekHours: number,
   profile: AthleteProfile, weeksToRace: number
 ): Session[] {
-  const sportMode = profile.sportMode ?? "triathlon";
-  if (sportMode === "running") return buildRunningSessions(phase, isRecovery, weekHours, profile);
-  if (sportMode === "cycling") return buildCyclingSessions(phase, isRecovery, weekHours, profile);
-  if (sportMode === "swimming") return buildSwimmingSessions(phase, isRecovery, weekHours, profile);
+  const modes = Array.isArray(profile.sportMode) ? profile.sportMode : [profile.sportMode ?? "triathlon"];
+  if (!modes.includes("triathlon")) {
+    const hasRun   = modes.includes("running");
+    const hasCycle = modes.includes("cycling");
+    const hasSwim  = modes.includes("swimming");
+    if (hasRun && hasCycle) return buildRunCycleSessions(phase, isRecovery, weekHours, profile);
+    if (hasRun && hasSwim)  return buildRunSwimSessions(phase, isRecovery, weekHours, profile);
+    if (hasCycle && hasSwim) return buildCycleSwimSessions(phase, isRecovery, weekHours, profile);
+    if (hasRun)   return buildRunningSessions(phase, isRecovery, weekHours, profile);
+    if (hasCycle) return buildCyclingSessions(phase, isRecovery, weekHours, profile);
+    if (hasSwim)  return buildSwimmingSessions(phase, isRecovery, weekHours, profile);
+  }
   const strong = profile.strongSport;
   const addBricks = weeksToRace <= 8;
   const addStrength = !isRecovery;

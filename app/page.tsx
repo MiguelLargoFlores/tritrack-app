@@ -32,7 +32,7 @@ export interface AthleteProfile {
   level: "principiante" | "intermedio" | "avanzado";
   weeklyHours: string;
   strongSport: "natacion" | "ciclismo" | "carrera" | "equilibrado";
-  sportMode: "triathlon" | "running" | "cycling" | "swimming";
+  sportMode: ("triathlon" | "running" | "cycling" | "swimming")[];
 }
 
 
@@ -261,7 +261,7 @@ const EMPTY: AthleteProfile = {
   runThresholdMin: "", runThresholdSec: "",
   swimThresholdMin: "", swimThresholdSec: "",
   level: "intermedio", weeklyHours: "", strongSport: "equilibrado",
-  sportMode: "triathlon",
+  sportMode: ["triathlon"],
 };
 
 function ProfilePageInner() {
@@ -310,7 +310,12 @@ function ProfilePageInner() {
     if (!activeAthleteId) return;
     const stored = localStorage.getItem(profileKey(activeAthleteId));
     if (stored) {
-      try { setProfile({ ...EMPTY, ...JSON.parse(stored) }); } catch { /* ignore */ }
+      try {
+        const parsed = JSON.parse(stored);
+        // Backward compat: old single-string format → wrap in array
+        if (typeof parsed.sportMode === "string") parsed.sportMode = [parsed.sportMode];
+        setProfile({ ...EMPTY, ...parsed });
+      } catch { /* ignore */ }
     } else {
       setProfile(EMPTY);
     }
@@ -380,27 +385,65 @@ function ProfilePageInner() {
               </svg>
             }
             title="Modalidad deportiva"
-            sub="Elige el tipo de plan que quieres generar"
+            sub={(() => {
+              const modes = profile.sportMode ?? ["triathlon"];
+              if (modes.includes("triathlon")) return "Nado · Bici · Carrera";
+              if (modes.length === 2) return "Puedes combinar hasta 2 disciplinas";
+              return "Selecciona hasta 2 disciplinas o Triatlón";
+            })()}
           />
           <div className="grid grid-cols-2 gap-2.5">
             {([
-              { value: "swimming"  as const, label: "Natación",  desc: "Solo natación",          icon: <SwimIcon />, border: "border-cyan-500/50",    bg: "bg-cyan-500/10",    text: "text-cyan-300"    },
-              { value: "cycling"   as const, label: "Ciclismo",  desc: "Solo ciclismo",           icon: <BikeIcon />, border: "border-sky-500/50",     bg: "bg-sky-500/10",     text: "text-sky-300"     },
-              { value: "running"   as const, label: "Running",   desc: "Solo running",            icon: <RunIcon />,  border: "border-emerald-500/50", bg: "bg-emerald-500/10", text: "text-emerald-300" },
-              { value: "triathlon" as const, label: "Triatlón",  desc: "Nado · Bici · Carrera",  icon: (
+              { value: "swimming"  as const, label: "Natación",  desc: "Natación",          icon: <SwimIcon />, border: "border-cyan-500/50",    bg: "bg-cyan-500/10",    text: "text-cyan-300"    },
+              { value: "cycling"   as const, label: "Ciclismo",  desc: "Ciclismo",           icon: <BikeIcon />, border: "border-sky-500/50",     bg: "bg-sky-500/10",     text: "text-sky-300"     },
+              { value: "running"   as const, label: "Running",   desc: "Running",            icon: <RunIcon />,  border: "border-emerald-500/50", bg: "bg-emerald-500/10", text: "text-emerald-300" },
+              { value: "triathlon" as const, label: "Triatlón",  desc: "Exclusivo · 3 deportes", icon: (
                   <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] text-violet-400" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M12 2l3 7h7l-5.5 4 2 7L12 16l-6.5 4 2-7L2 9h7z" />
                   </svg>
                 ), border: "border-violet-500/50", bg: "bg-violet-500/10", text: "text-violet-300" },
             ] as const).map((opt) => {
-              const selected = (profile.sportMode ?? "triathlon") === opt.value;
+              const modes = profile.sportMode ?? ["triathlon"];
+              const selected = modes.includes(opt.value);
+              // A non-triathlon button is disabled when: triathlon is selected AND this isn't triathlon
+              // OR when 2 individual sports are selected and this one isn't one of them
+              const isTriathlonSelected = modes.includes("triathlon");
+              const maxReached = !isTriathlonSelected && modes.length >= 2 && !selected;
+              const disabled = opt.value !== "triathlon" && isTriathlonSelected ? false : maxReached;
+
+              function handleClick() {
+                setProfile((p) => {
+                  const cur = p.sportMode ?? ["triathlon"];
+                  if (opt.value === "triathlon") {
+                    // Triathlon always overrides everything
+                    return { ...p, sportMode: ["triathlon"] };
+                  }
+                  // Individual sport clicked
+                  if (cur.includes("triathlon")) {
+                    // Was triathlon — switch to just this sport
+                    return { ...p, sportMode: [opt.value] };
+                  }
+                  if (cur.includes(opt.value)) {
+                    // Already selected — deselect (keep at least 1)
+                    const next = cur.filter((m) => m !== opt.value);
+                    return { ...p, sportMode: next.length > 0 ? next : cur };
+                  }
+                  // Not selected — add if room (max 2 individual)
+                  if (cur.length >= 2) return p;
+                  return { ...p, sportMode: [...cur, opt.value] };
+                });
+              }
+
               return (
                 <button
                   key={opt.value}
                   type="button"
-                  onClick={() => setProfile((p) => ({ ...p, sportMode: opt.value }))}
+                  onClick={handleClick}
+                  disabled={disabled}
                   className={`flex flex-col items-center gap-2 rounded-2xl border p-4 transition-all active:scale-[0.97] ${
-                    selected
+                    disabled
+                      ? "border-white/[0.04] bg-white/[0.02] text-muted-foreground/30 cursor-not-allowed opacity-40"
+                      : selected
                       ? `${opt.border} ${opt.bg} ${opt.text}`
                       : "border-white/[0.08] bg-white/[0.03] text-muted-foreground hover:bg-white/[0.06]"
                   }`}
@@ -417,6 +460,13 @@ function ProfilePageInner() {
               );
             })}
           </div>
+          {/* Hint when 2 individual sports selected */}
+          {!((profile.sportMode ?? ["triathlon"]).includes("triathlon")) &&
+            (profile.sportMode ?? []).length === 2 && (
+            <p className="mt-3 text-center text-[10px] text-muted-foreground/50">
+              Máximo 2 disciplinas · Para las 3 elige Triatlón
+            </p>
+          )}
         </Card>
 
         {/* Body metrics */}
@@ -457,7 +507,7 @@ function ProfilePageInner() {
                 onChange={(v) => setProfile((p) => ({ ...p, level: v }))}
               />
             </div>
-            {(profile.sportMode ?? "triathlon") === "triathlon" && (
+            {(profile.sportMode ?? ["triathlon"]).includes("triathlon") && (
               <div className="space-y-2">
                 <label className="text-xs font-medium text-muted-foreground">Deporte más fuerte</label>
                 <SelectChip
@@ -476,7 +526,7 @@ function ProfilePageInner() {
         </Card>
 
         {/* Cycling */}
-        {["triathlon", "cycling"].includes(profile.sportMode ?? "triathlon") && (
+        {(profile.sportMode ?? ["triathlon"]).some((m) => m === "triathlon" || m === "cycling") && (
           <Card>
             <SectionHeader
               icon={<BikeIcon />}
@@ -497,7 +547,7 @@ function ProfilePageInner() {
         )}
 
         {/* Running */}
-        {["triathlon", "running"].includes(profile.sportMode ?? "triathlon") && (
+        {(profile.sportMode ?? ["triathlon"]).some((m) => m === "triathlon" || m === "running") && (
           <Card>
             <SectionHeader
               icon={<RunIcon />}
@@ -525,7 +575,7 @@ function ProfilePageInner() {
         )}
 
         {/* Swimming */}
-        {["triathlon", "swimming"].includes(profile.sportMode ?? "triathlon") && (
+        {(profile.sportMode ?? ["triathlon"]).some((m) => m === "triathlon" || m === "swimming") && (
           <Card>
             <SectionHeader
               icon={<SwimIcon />}
