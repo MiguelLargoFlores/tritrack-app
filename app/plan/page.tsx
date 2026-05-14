@@ -404,9 +404,10 @@ export default function PlanPage() {
   const isCombined = planRaces.length > 1;
 
   function exportIcs() {
-    if (!plan.length || !selectedRace) return;
+    if (!plan.length || !selectedRace || !activeAthleteId) return;
     setExporting(true);
-    const ics = planToIcs(plan, selectedRace.name, selectedRace.date);
+    const planStart = localStorage.getItem(planStartKey(activeAthleteId)) ?? undefined;
+    const ics = planToIcs(plan, selectedRace.name, selectedRace.date, planStart);
     downloadFile(ics, `TriTrack_${selectedRace.name.replace(/\s+/g,"_")}.ics`, "text/calendar");
     setTimeout(() => setExporting(false), 1500);
   }

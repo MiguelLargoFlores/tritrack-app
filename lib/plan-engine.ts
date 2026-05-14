@@ -772,40 +772,115 @@ export function sessionToTcx(session: Session, raceName: string, weekNum: number
 </TrainingCenterDatabase>`;
 }
 
-export function planToIcs(plan: WeekPlan[], raceName: string, raceDate: string): string {
+// ─── ICS helpers ──────────────────────────────────────────────────────────────
+
+function icsEscape(str: string): string {
+  return str
+    .replace(/\\/g, "\\\\")
+    .replace(/;/g, "\\;")
+    .replace(/,/g, "\\,")
+    .replace(/\n/g, "\\n");
+}
+
+function icsDate(date: Date, hour: number, minute: number): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  const h = String(hour).padStart(2, "0");
+  const mi = String(minute).padStart(2, "0");
+  return `${y}${m}${d}T${h}${mi}00`;
+}
+
+function buildSessionDescription(session: Session, week: WeekPlan, raceName: string): string {
+  const cfg = SPORT_CONFIG[session.sport];
+  const { detail } = session;
+  const allBlocks = [detail.warmup, ...detail.mainSet, detail.cooldown];
+
+  const lines: string[] = [];
+
+  lines.push(`📋 ${raceName} · Semana ${week.week} · Fase ${week.phase}`);
+  lines.push(`⏱ Duración total: ${session.duration} min · Intensidad: ${session.intensity} · TSS est. ~${Math.round(session.duration * (week.phase === "Base" ? 0.55 : week.phase === "Build" ? 0.70 : week.phase === "Pico" ? 0.85 : 0.40))}`);
+  lines.push("");
+
+  for (const block of allBlocks) {
+    lines.push(`── ${block.name.toUpperCase()} (${block.duration} min · Z${block.zone}) ──`);
+    lines.push(block.description);
+    if (block.targetMetric && block.targetMetric !== "—") {
+      lines.push(`🎯 Objetivo: ${block.targetMetric}`);
+    }
+    lines.push("");
+  }
+
+  if (detail.zoneDistribution.length > 0) {
+    lines.push("── DISTRIBUCIÓN DE ZONAS ──");
+    lines.push(detail.zoneDistribution.map((z) => `${z.zone}: ${z.minutes}min (${z.pct}%)`).join(" · "));
+    lines.push("");
+  }
+
+  lines.push(`${cfg.emoji} ${cfg.label} · tritrack-app.vercel.app`);
+
+  return lines.join("\n");
+}
+
+export function planToIcs(plan: WeekPlan[], raceName: string, raceDate: string, planStartIso?: string): string {
   const lines: string[] = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//TriTrack//ES",
+    "PRODID:-//TriTrack//tritrack-app.vercel.app//ES",
     "CALSCALE:GREGORIAN",
+    "X-WR-CALNAME:TriTrack — " + raceName,
+    "X-WR-CALDESC:Plan de entrenamiento generado por TriTrack",
+    "X-WR-TIMEZONE:Europe/Madrid",
   ];
 
-  // Start from today
-  const startDate = new Date();
-  startDate.setDate(startDate.getDate() - startDate.getDay() + 1); // Monday
+  // Default start hours per sport
+  const START_HOUR: Record<string, number> = {
+    natacion: 7, ciclismo: 9, carrera: 7, fuerza: 8, transicion: 9, descanso: 8,
+  };
+
+  const startDate = planStartIso ? new Date(planStartIso) : new Date();
+  if (!planStartIso) {
+    const day = startDate.getDay();
+    startDate.setDate(startDate.getDate() + (day === 0 ? -6 : 1 - day));
+  }
+  startDate.setHours(0, 0, 0, 0);
 
   plan.forEach((week) => {
     const weekStart = new Date(startDate);
     weekStart.setDate(weekStart.getDate() + (week.week - 1) * 7);
 
-    week.sessions.forEach((session) => {
+    week.sessions.forEach((session, idx) => {
+      if (session.sport === "descanso") return;
+
       const dayOffset = ["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"].indexOf(session.day);
       const sessionDate = new Date(weekStart);
       sessionDate.setDate(sessionDate.getDate() + dayOffset);
-      const dateStr = sessionDate.toISOString().replace(/[-:]/g, "").split(".")[0].substring(0, 8);
+
+      const startHour = START_HOUR[session.sport] ?? 7;
+      const dtStart = icsDate(sessionDate, startHour, 0);
+      const endMinutes = startHour * 60 + session.duration;
+      const dtEnd = icsDate(sessionDate, Math.floor(endMinutes / 60), endMinutes % 60);
 
       const emoji = SPORT_CONFIG[session.sport]?.emoji || "🏃";
-      const summary = `${emoji} S${week.week} ${session.type} (${session.duration}min)`;
-      const desc = `Fase: ${week.phase}\\nIntensidad: ${session.intensity}\\n${session.description}\\n\\nPlan: ${raceName}`;
+      const summary = `${emoji} ${session.type} · S${week.week} ${week.phase} (${session.duration}min)`;
+      const description = icsEscape(buildSessionDescription(session, week, raceName));
+      const uid = `tritrack-s${week.week}-${idx}-${sessionDate.toISOString().split("T")[0]}@tritrack-app.vercel.app`;
 
       lines.push(
         "BEGIN:VEVENT",
-        `DTSTART;VALUE=DATE:${dateStr}`,
-        `DTEND;VALUE=DATE:${dateStr}`,
-        `SUMMARY:${summary}`,
-        `DESCRIPTION:${desc}`,
+        `UID:${uid}`,
+        `DTSTART:${dtStart}`,
+        `DTEND:${dtEnd}`,
+        `SUMMARY:${icsEscape(summary)}`,
+        `DESCRIPTION:${description}`,
         `CATEGORIES:${SPORT_CONFIG[session.sport]?.label || "Entrenamiento"}`,
-        "END:VEVENT"
+        `COLOR:${session.sport === "natacion" ? "cyan" : session.sport === "ciclismo" ? "blue" : session.sport === "carrera" ? "green" : "gray"}`,
+        "BEGIN:VALARM",
+        "TRIGGER:-PT30M",
+        "ACTION:DISPLAY",
+        `DESCRIPTION:En 30 min: ${icsEscape(session.type)}`,
+        "END:VALARM",
+        "END:VEVENT",
       );
     });
   });
