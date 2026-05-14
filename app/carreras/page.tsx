@@ -8,7 +8,7 @@ import AthleteSwitcher from "@/components/AthleteSwitcher";
 export interface Race {
   id: string;
   name: string;
-  type: "70.3" | "ironman";
+  type: "70.3" | "ironman" | "5k" | "10k" | "media-maraton" | "maraton" | "gran-fondo" | "medio-fondo" | "aguas-abiertas";
   date: string;
   location: string;
   priority: "A" | "B" | "C";
@@ -84,8 +84,27 @@ const PRIORITY_COLORS: Record<string, string> = {
 };
 
 const TYPE_COLORS: Record<string, string> = {
-  "70.3": "bg-sky-500/20 text-sky-300 border-sky-500/40",
-  ironman: "bg-violet-500/20 text-violet-300 border-violet-500/40",
+  "70.3":           "bg-sky-500/20 text-sky-300 border-sky-500/40",
+  "ironman":        "bg-violet-500/20 text-violet-300 border-violet-500/40",
+  "5k":             "bg-emerald-500/20 text-emerald-300 border-emerald-500/40",
+  "10k":            "bg-emerald-500/20 text-emerald-300 border-emerald-500/40",
+  "media-maraton":  "bg-emerald-500/20 text-emerald-300 border-emerald-500/40",
+  "maraton":        "bg-emerald-500/20 text-emerald-300 border-emerald-500/40",
+  "gran-fondo":     "bg-amber-500/20 text-amber-300 border-amber-500/40",
+  "medio-fondo":    "bg-amber-500/20 text-amber-300 border-amber-500/40",
+  "aguas-abiertas": "bg-cyan-500/20 text-cyan-300 border-cyan-500/40",
+};
+
+const TYPE_LABELS: Record<string, string> = {
+  "70.3":           "70.3",
+  "ironman":        "IRONMAN",
+  "5k":             "5K",
+  "10k":            "10K",
+  "media-maraton":  "21.1km",
+  "maraton":        "42.2km",
+  "gran-fondo":     "Gran Fondo",
+  "medio-fondo":    "Medio Fondo",
+  "aguas-abiertas": "Aguas Abiertas",
 };
 
 const EMPTY_RACE: Omit<Race, "id"> = {
@@ -198,7 +217,7 @@ export default function CarrerasPage() {
                       {race.priority}
                     </span>
                     <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${TYPE_COLORS[race.type]}`}>
-                      {race.type === "ironman" ? "IRONMAN" : "70.3"}
+                      {TYPE_LABELS[race.type] ?? race.type}
                     </span>
                   </div>
                   <p className="text-sm font-semibold text-foreground truncate">{race.name}</p>
@@ -226,7 +245,7 @@ export default function CarrerasPage() {
               {weeks >= 8 && (
                 <div className="mt-4 pt-4 border-t border-white/[0.06]">
                   <p className="text-[10px] text-muted-foreground mb-2 uppercase tracking-wide">Fases estimadas</p>
-                  <PhaseBar weeks={weeks} type={race.type} />
+                  <PhaseBar weeks={weeks} />
                 </div>
               )}
             </Card>
@@ -240,16 +259,53 @@ export default function CarrerasPage() {
             <Field label="Nombre de la prueba" value={form.name} onChange={(v) => setForm((f) => ({ ...f, name: v }))} placeholder="Ironman Barcelona 2026" />
             <Field label="Ubicación" value={form.location} onChange={(v) => setForm((f) => ({ ...f, location: v }))} placeholder="Barcelona, España" />
             <Field label="Fecha de la carrera" type="date" value={form.date} onChange={(v) => setForm((f) => ({ ...f, date: v }))} />
-            <div className="space-y-2">
-              <label className="text-xs font-medium text-muted-foreground">Tipo de distancia</label>
-              <SelectChip
-                options={[
-                  { value: "70.3", label: "70.3 — Medio Ironman" },
-                  { value: "ironman", label: "IRONMAN — Larga Distancia" },
-                ]}
-                value={form.type}
-                onChange={(v) => setForm((f) => ({ ...f, type: v }))}
-              />
+            <div className="space-y-3">
+              <label className="text-xs font-medium text-muted-foreground">Tipo de prueba</label>
+              <div className="space-y-2">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground/50 px-1">Triatlón</p>
+                <SelectChip
+                  options={[
+                    { value: "70.3",     label: "70.3 — Medio Ironman",      color: TYPE_COLORS["70.3"] },
+                    { value: "ironman",  label: "IRONMAN — Larga Distancia", color: TYPE_COLORS["ironman"] },
+                  ]}
+                  value={form.type}
+                  onChange={(v) => setForm((f) => ({ ...f, type: v }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground/50 px-1">Running</p>
+                <SelectChip
+                  options={[
+                    { value: "5k",            label: "5K",             color: TYPE_COLORS["5k"] },
+                    { value: "10k",           label: "10K",            color: TYPE_COLORS["10k"] },
+                    { value: "media-maraton", label: "Media Maratón",  color: TYPE_COLORS["media-maraton"] },
+                    { value: "maraton",       label: "Maratón",        color: TYPE_COLORS["maraton"] },
+                  ]}
+                  value={form.type}
+                  onChange={(v) => setForm((f) => ({ ...f, type: v }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground/50 px-1">Ciclismo</p>
+                <SelectChip
+                  options={[
+                    { value: "medio-fondo", label: "Medio Fondo (~60km)", color: TYPE_COLORS["medio-fondo"] },
+                    { value: "gran-fondo",  label: "Gran Fondo (100km+)", color: TYPE_COLORS["gran-fondo"] },
+                  ]}
+                  value={form.type}
+                  onChange={(v) => setForm((f) => ({ ...f, type: v }))}
+                />
+              </div>
+              <div className="space-y-2">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground/50 px-1">Natación</p>
+                <SelectChip
+                  options={[
+                    { value: "aguas-abiertas", label: "Aguas Abiertas", color: TYPE_COLORS["aguas-abiertas"] },
+                  ]}
+                  value={form.type}
+                  onChange={(v) => setForm((f) => ({ ...f, type: v }))}
+                />
+              </div>
             </div>
             <div className="space-y-2">
               <label className="text-xs font-medium text-muted-foreground">Prioridad</label>
@@ -305,21 +361,13 @@ export default function CarrerasPage() {
 
 // ─── Phase bar preview ─────────────────────────────────────────────────────────
 
-function PhaseBar({ weeks, type }: { weeks: number; type: "70.3" | "ironman" }) {
-  const phases =
-    type === "ironman"
-      ? [
-          { name: "Base", pct: 36, color: "bg-blue-500/70" },
-          { name: "Build", pct: 36, color: "bg-emerald-500/70" },
-          { name: "Pico", pct: 18, color: "bg-orange-500/70" },
-          { name: "Taper", pct: 10, color: "bg-red-500/70" },
-        ]
-      : [
-          { name: "Base", pct: 35, color: "bg-blue-500/70" },
-          { name: "Build", pct: 35, color: "bg-emerald-500/70" },
-          { name: "Pico", pct: 20, color: "bg-orange-500/70" },
-          { name: "Taper", pct: 10, color: "bg-red-500/70" },
-        ];
+function PhaseBar({ weeks }: { weeks: number }) {
+  const phases = [
+    { name: "Base",  pct: 36, color: "bg-blue-500/70" },
+    { name: "Build", pct: 36, color: "bg-emerald-500/70" },
+    { name: "Pico",  pct: 18, color: "bg-orange-500/70" },
+    { name: "Taper", pct: 10, color: "bg-red-500/70" },
+  ];
 
   return (
     <div className="space-y-1.5">

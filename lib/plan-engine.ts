@@ -282,12 +282,76 @@ function buildBrickDetail(profile: AthleteProfile, durationMin: number): Detaile
   };
 }
 
+// ─── Single-sport session builders ────────────────────────────────────────────
+
+const DAY_ORDER = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+const sortByDay = (a: Session, b: Session) => DAY_ORDER.indexOf(a.day) - DAY_ORDER.indexOf(b.day);
+
+function buildRunningSessions(phase: string, isRecovery: boolean, weekHours: number, profile: AthleteProfile): Session[] {
+  const t = weekHours * 60;
+  const longMin  = Math.round(t * 0.36);
+  const intMin   = Math.round(t * 0.22);
+  const tempoMin = Math.round(t * 0.22);
+  const easyMin  = Math.round(t * 0.20);
+  const intType  = isRecovery ? "Trote suave" : phase === "Base" ? "Series aeróbicas" : phase === "Build" ? "Intervalos" : "Series específicas";
+  const tempoType = isRecovery ? "Rodaje suave" : phase === "Base" ? "Tempo suave" : "Umbral";
+  const ri = isRecovery ? "Z1-Z2" : phase === "Base" ? "Z2" : phase === "Build" ? "Z3-Z4" : "Z4";
+  const sessions: Session[] = [
+    { day: "Martes",  sport: "carrera", type: intType,   duration: intMin,   intensity: ri,    description: "Series principales + vuelta a calma",   detail: buildRunDetail(phase, isRecovery, "intervals", profile, intMin) },
+    { day: "Miércoles", sport: "carrera", type: "Rodaje fácil", duration: easyMin, intensity: "Z1-Z2", description: "Rodaje regenerativo a ritmo cómodo", detail: buildRunDetail(phase, true, "long", profile, easyMin) },
+    { day: "Jueves",  sport: "carrera", type: tempoType, duration: tempoMin, intensity: ri,    description: "Trabajo de tempo o umbral",              detail: buildRunDetail(phase, isRecovery, "tempo", profile, tempoMin) },
+    { day: "Domingo", sport: "carrera", type: isRecovery ? "Trote regenerativo" : "Rodaje largo", duration: longMin, intensity: "Z2", description: "Rodaje largo aeróbico", detail: buildRunDetail(phase, isRecovery, "long", profile, longMin) },
+  ];
+  if (!isRecovery) sessions.push({ day: "Viernes", sport: "fuerza", type: "Fuerza funcional", duration: 40, intensity: "—", description: "Core, glúteos y estabilizadores para el running", detail: buildStrengthDetail() });
+  return sessions.sort(sortByDay);
+}
+
+function buildCyclingSessions(phase: string, isRecovery: boolean, weekHours: number, profile: AthleteProfile): Session[] {
+  const t = weekHours * 60;
+  const longMin = Math.round(t * 0.42);
+  const intMin  = Math.round(t * 0.23);
+  const ssMin   = Math.round(t * 0.23);
+  const easyMin = Math.round(t * 0.12);
+  const intType = isRecovery ? "Rodaje suave" : phase === "Base" ? "Series Z3" : phase === "Build" ? "Series FTP" : "Series de pico";
+  const bi = isRecovery ? "Z1-Z2" : phase === "Base" ? "Z2-Z3" : phase === "Build" ? "Z3-Z4" : "Z4-Z5";
+  const sessions: Session[] = [
+    { day: "Martes",  sport: "ciclismo", type: intType, duration: intMin,  intensity: bi,    description: "Calentamiento + series + vuelta a calma", detail: buildBikeDetail(phase, isRecovery, "intervals", profile, intMin) },
+    { day: "Jueves",  sport: "ciclismo", type: isRecovery ? "Rodaje suave" : phase === "Base" ? "Sweet spot" : "Tempo / FTP", duration: ssMin, intensity: bi, description: "Sweet spot o trabajo de umbral", detail: buildBikeDetail(phase, isRecovery, "sweetspot", profile, ssMin) },
+    { day: "Sábado",  sport: "ciclismo", type: isRecovery ? "Fondo suave" : "Fondo en bici", duration: longMin, intensity: "Z2-Z3", description: "Fondo largo aeróbico o con bloques de tempo", detail: buildBikeDetail(phase, isRecovery, "long", profile, longMin) },
+    { day: "Domingo", sport: "ciclismo", type: "Recuperación activa", duration: easyMin, intensity: "Z1-Z2", description: "Rodaje regenerativo muy suave", detail: buildBikeDetail(phase, true, "sweetspot", profile, easyMin) },
+  ];
+  if (!isRecovery) sessions.push({ day: "Miércoles", sport: "fuerza", type: "Fuerza de pierna", duration: 45, intensity: "—", description: "Fuerza funcional para ciclismo: pierna, core y estabilización", detail: buildStrengthDetail() });
+  return sessions.sort(sortByDay);
+}
+
+function buildSwimmingSessions(phase: string, isRecovery: boolean, weekHours: number, profile: AthleteProfile): Session[] {
+  const t = weekHours * 60;
+  const threshMin = Math.round(t * 0.37);
+  const aerobMin  = Math.round(t * 0.32);
+  const longMin   = Math.round(t * 0.31);
+  const si = isRecovery ? "Z1-Z2" : phase === "Base" ? "Z2-Z3" : phase === "Build" ? "Z3-Z4" : "Z4-Z5";
+  const sessions: Session[] = [
+    { day: "Lunes",     sport: "natacion", type: isRecovery ? "Recuperación técnica" : "Técnica + aeróbico",    duration: aerobMin,  intensity: si,    description: "Calentamiento técnico + series aeróbicas", detail: buildSwimDetail(phase, isRecovery, 1, profile, aerobMin) },
+    { day: "Miércoles", sport: "natacion", type: isRecovery ? "Aeróbico suave" : phase === "Base" ? "Series Z3" : "Series umbral", duration: threshMin, intensity: si, description: "Series de umbral o aeróbicas", detail: buildSwimDetail(phase, isRecovery, 2, profile, threshMin) },
+    { day: "Viernes",   sport: "natacion", type: isRecovery ? "Fondo suave" : "Fondo aeróbico",                 duration: longMin,   intensity: "Z2",  description: "Fondo largo aeróbico", detail: buildSwimDetail(phase, isRecovery, 3, profile, longMin) },
+  ];
+  if (!isRecovery && phase !== "Base") {
+    const qualityMin = Math.max(30, Math.round(t * 0.12));
+    sessions.push({ day: "Sábado", sport: "natacion", type: "Calidad / Velocidad", duration: qualityMin, intensity: "Z4-Z5", description: "Series cortas a alta intensidad", detail: buildSwimDetail(phase, false, 2, profile, qualityMin) });
+  }
+  return sessions.sort(sortByDay);
+}
+
 // ─── Session builder ───────────────────────────────────────────────────────────
 
 function buildSessions(
   phase: string, isRecovery: boolean, weekHours: number,
   profile: AthleteProfile, weeksToRace: number
 ): Session[] {
+  const sportMode = profile.sportMode ?? "triathlon";
+  if (sportMode === "running") return buildRunningSessions(phase, isRecovery, weekHours, profile);
+  if (sportMode === "cycling") return buildCyclingSessions(phase, isRecovery, weekHours, profile);
+  if (sportMode === "swimming") return buildSwimmingSessions(phase, isRecovery, weekHours, profile);
   const strong = profile.strongSport;
   const addBricks = weeksToRace <= 8;
   const addStrength = !isRecovery;
@@ -324,10 +388,106 @@ function buildSessions(
     { day: "Domingo",   sport: "carrera",  type: isRecovery ? "Rodaje regenerativo" : "Rodaje largo",                                 duration: r3d, intensity: "Z2", description: "Rodaje largo aeróbico", detail: buildRunDetail(phase, isRecovery, "long", profile, r3d) },
   ];
 
-  return sessions.sort((a, b) => {
-    const order = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
-    return order.indexOf(a.day) - order.indexOf(b.day);
-  });
+  return sessions.sort(sortByDay);
+}
+
+// ─── Single-sport race week sessions ──────────────────────────────────────────
+
+function buildRunRaceWeekSessions(race: Race, profile: AthleteProfile): Session[] {
+  const runSecs = (parseInt(profile.runThresholdMin) || 0) * 60 + (parseInt(profile.runThresholdSec) || 0) || 300;
+  const distKm = race.type === "maraton" ? 42.2 : race.type === "media-maraton" ? 21.1 : race.type === "10k" ? 10 : 5;
+  const paceFactor = race.type === "maraton" ? 1.10 : race.type === "media-maraton" ? 1.05 : race.type === "10k" ? 1.01 : 0.96;
+  const racePaceSec = Math.round(runSecs * paceFactor);
+  const raceMin = Math.round((distKm * racePaceSec) / 60);
+  const paceStr = secsToStr(racePaceSec);
+
+  const activationDetail: DetailedSession = {
+    warmup: { name: "Movilidad y activación", duration: 10, zone: 1, description: "Movilidad dinámica + activación glúteo. Sin fatigar.", targetMetric: "—" },
+    mainSet: [{ name: "Rodaje de activación", duration: 20, zone: 2, description: `20min suave con 4×80m a ritmo de carrera. Piernas ligeras.`, targetMetric: "Z1-Z2" }],
+    cooldown: { name: "Preparación", duration: 5, zone: 1, description: "Revisa zapatillas, dorsal, nutrición. Visualiza la carrera.", targetMetric: "—" },
+    zoneDistribution: [{ zone: "Z1", minutes: 15, pct: 43 }, { zone: "Z2", minutes: 20, pct: 57 }],
+  };
+  const raceDetail: DetailedSession = {
+    warmup: { name: "Primeros km — Salida controlada", duration: Math.max(5, Math.round(raceMin * 0.10)), zone: 3, description: `Sal más tranquilo de lo que quieres. Los primeros 2km son de adaptación.`, targetMetric: `> ${secsToStr(racePaceSec + 15)}/km` },
+    mainSet: [{ name: `${distKm}km — Carrera`, duration: Math.round(raceMin * 0.85), zone: 4, description: `Ritmo objetivo mantenido. Gel/avituallamiento según plan de nutrición. ${distKm > 10 ? "Si llegas bien a los últimos 5km, aprieta." : "Mantén el esfuerzo hasta la meta."}`, targetMetric: `${paceStr}/km` }],
+    cooldown: { name: "Meta 🏁", duration: 2, zone: 1, description: "¡Cruzas la meta! Sigue caminando, hidratación inmediata.", targetMetric: "—" },
+    zoneDistribution: [{ zone: "Z3", minutes: Math.round(raceMin * 0.15), pct: 15 }, { zone: "Z4", minutes: Math.round(raceMin * 0.80), pct: 80 }, { zone: "Z5", minutes: Math.round(raceMin * 0.05), pct: 5 }],
+  };
+  const restDetail: DetailedSession = {
+    warmup: { name: "Descanso total", duration: 0, zone: 1, description: "Recuperación. Paseo suave si apetece.", targetMetric: "—" },
+    mainSet: [{ name: "Recuperación activa", duration: 20, zone: 1, description: "Paseo 20min. Piernas elevadas. Proteínas e hidratos. Duerme bien.", targetMetric: "—" }],
+    cooldown: { name: "Celebración", duration: 0, zone: 1, description: "Bien merecido. ¡Disfruta!", targetMetric: "—" },
+    zoneDistribution: [{ zone: "Z1", minutes: 20, pct: 100 }],
+  };
+  return [
+    { day: "Viernes", sport: "carrera", type: "Activación pre-carrera", duration: 35, intensity: "Z1-Z2", description: "Rodaje corto de activación", detail: activationDetail },
+    { day: "Sábado",  sport: "carrera", type: `${distKm}km — Competición`, duration: raceMin, intensity: "Z4 · Competición", description: `Carrera de ${distKm}km`, detail: raceDetail },
+    { day: "Domingo", sport: "descanso", type: "Descanso post-carrera", duration: 20, intensity: "—", description: "Recuperación total.", detail: restDetail },
+  ];
+}
+
+function buildCycleRaceWeekSessions(race: Race, profile: AthleteProfile): Session[] {
+  const ftp = parseFloat(profile.ftp) || 250;
+  const distKm = race.type === "gran-fondo" ? 120 : 65;
+  const speedKmh = ftp > 300 ? 38 : ftp > 250 ? 35 : ftp > 200 ? 32 : 28;
+  const raceMin = Math.round((distKm / speedKmh) * 60);
+  const targetW = Math.round(ftp * (race.type === "gran-fondo" ? 0.75 : 0.80));
+
+  const activationDetail: DetailedSession = {
+    warmup: { name: "Activación", duration: 10, zone: 1, description: "Movilidad articular + activación de cadera.", targetMetric: "—" },
+    mainSet: [{ name: "Rodaje corto", duration: 20, zone: 2, description: `20min suave con 3×30s a ritmo de carrera. Piernas ligeras.`, targetMetric: `<${Math.round(ftp * 0.70)}W` }],
+    cooldown: { name: "Preparar material", duration: 5, zone: 1, description: "Bici, ruedas, nutrición, ropa. Todo listo.", targetMetric: "—" },
+    zoneDistribution: [{ zone: "Z1", minutes: 15, pct: 43 }, { zone: "Z2", minutes: 20, pct: 57 }],
+  };
+  const raceDetail: DetailedSession = {
+    warmup: { name: "Primeros 15km — Salida controlada", duration: 25, zone: 2, description: `No te dejes llevar por el pelotón. Potencia moderada los primeros 15km.`, targetMetric: `<${Math.round(ftp * 0.72)}W` },
+    mainSet: [{ name: `${distKm}km — Gran Fondo`, duration: raceMin - 25, zone: 3, description: `Mantén potencia objetivo. Nutrición: 60g carbos/h + agua. Gestiona el esfuerzo en los puertos.`, targetMetric: `${Math.round(targetW * 0.95)}-${Math.round(targetW * 1.05)}W` }],
+    cooldown: { name: "Meta 🏁", duration: 0, zone: 1, description: "¡Llegada! Estira y recupera bien.", targetMetric: "—" },
+    zoneDistribution: [{ zone: "Z2", minutes: 25, pct: Math.round(25 / raceMin * 100) }, { zone: "Z3", minutes: raceMin - 25, pct: Math.round((raceMin - 25) / raceMin * 100) }],
+  };
+  const restDetail: DetailedSession = {
+    warmup: { name: "Descanso total", duration: 0, zone: 1, description: "Recuperación.", targetMetric: "—" },
+    mainSet: [{ name: "Recuperación activa", duration: 20, zone: 1, description: "Paseo suave o pedaleo muy ligero 20min. Proteínas e hidratos.", targetMetric: "—" }],
+    cooldown: { name: "Celebración", duration: 0, zone: 1, description: "¡Lo has conseguido!", targetMetric: "—" },
+    zoneDistribution: [{ zone: "Z1", minutes: 20, pct: 100 }],
+  };
+  return [
+    { day: "Viernes", sport: "ciclismo", type: "Activación pre-carrera", duration: 35, intensity: "Z1-Z2", description: "Rodaje corto de activación + revisar material", detail: activationDetail },
+    { day: "Sábado",  sport: "ciclismo", type: `${distKm}km — Competición`, duration: raceMin, intensity: "Z3 · Competición", description: `Gran Fondo de ${distKm}km`, detail: raceDetail },
+    { day: "Domingo", sport: "descanso", type: "Descanso post-carrera", duration: 20, intensity: "—", description: "Recuperación total.", detail: restDetail },
+  ];
+}
+
+function buildSwimRaceWeekSessions(race: Race, profile: AthleteProfile): Session[] {
+  const swimSecs = (parseInt(profile.swimThresholdMin) || 0) * 60 + (parseInt(profile.swimThresholdSec) || 0);
+  const racePace = swimSecs > 0 ? Math.round(swimSecs * 1.05) : 110;
+  const distM = 1500;
+  const raceMin = Math.max(18, Math.round((distM / 100) * racePace / 60));
+  const paceStr = swimSecs > 0 ? secsToStr(racePace) : "—";
+
+  const activationDetail: DetailedSession = {
+    warmup: { name: "Calentamiento en agua", duration: 10, zone: 1, description: "300m muy suave. Activa hombros.", targetMetric: "Suave" },
+    mainSet: [{ name: "Activación", duration: 15, zone: 2, description: "4×50m a ritmo de carrera + 200m fácil.", targetMetric: `${paceStr}/100m` }],
+    cooldown: { name: "Preparación", duration: 5, zone: 1, description: "Revisa traje, gafas, gorro. Visualiza el recorrido.", targetMetric: "—" },
+    zoneDistribution: [{ zone: "Z1", minutes: 15, pct: 50 }, { zone: "Z2", minutes: 15, pct: 50 }],
+  };
+  const raceDetail: DetailedSession = {
+    warmup: { name: "Salida controlada", duration: 3, zone: 3, description: "Primeros 200m con control. No te dejes llevar por el ritmo inicial.", targetMetric: "Controlado" },
+    mainSet: [{ name: `${distM}m — Competición`, duration: raceMin - 3, zone: 4, description: `Nada a ritmo objetivo. Sigue las boyas. Eficiencia de brazada hasta el final.`, targetMetric: `${paceStr}/100m` }],
+    cooldown: { name: "Meta 🏁", duration: 0, zone: 1, description: "¡Llegada! Nada suave si hay tiempo de enfriamiento.", targetMetric: "—" },
+    zoneDistribution: [{ zone: "Z3", minutes: 3, pct: Math.round(3 / raceMin * 100) }, { zone: "Z4", minutes: raceMin - 3, pct: Math.round((raceMin - 3) / raceMin * 100) }],
+  };
+  const restDetail: DetailedSession = {
+    warmup: { name: "Descanso total", duration: 0, zone: 1, description: "Recuperación.", targetMetric: "—" },
+    mainSet: [{ name: "Recuperación", duration: 20, zone: 1, description: "Descansa. Hidratación y nutrición. Cuida los hombros.", targetMetric: "—" }],
+    cooldown: { name: "Celebración", duration: 0, zone: 1, description: "¡Gran actuación!", targetMetric: "—" },
+    zoneDistribution: [{ zone: "Z1", minutes: 20, pct: 100 }],
+  };
+  return [
+    { day: "Viernes", sport: "natacion", type: "Activación pre-carrera", duration: 30, intensity: "Z1-Z2", description: "Activación en agua + preparación", detail: activationDetail },
+    { day: "Sábado",  sport: "natacion", type: `${distM}m — Competición`, duration: raceMin, intensity: "Z4 · Competición", description: `Aguas abiertas ${distM}m`, detail: raceDetail },
+    { day: "Domingo", sport: "descanso", type: "Descanso post-carrera", duration: 20, intensity: "—", description: "Recuperación total.", detail: restDetail },
+  ];
 }
 
 // ─── Race week sessions ────────────────────────────────────────────────────────
@@ -335,6 +495,15 @@ function buildSessions(
 // a light activation on Friday and a full rest on Sunday.
 
 function buildRaceWeekSessions(race: Race, profile: AthleteProfile): Session[] {
+  if (race.type === "maraton" || race.type === "media-maraton" || race.type === "10k" || race.type === "5k") {
+    return buildRunRaceWeekSessions(race, profile);
+  }
+  if (race.type === "gran-fondo" || race.type === "medio-fondo") {
+    return buildCycleRaceWeekSessions(race, profile);
+  }
+  if (race.type === "aguas-abiertas") {
+    return buildSwimRaceWeekSessions(race, profile);
+  }
   const is703 = race.type === "70.3";
 
   const swimKm = is703 ? 1.9 : 3.8;

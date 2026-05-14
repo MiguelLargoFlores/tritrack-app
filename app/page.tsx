@@ -32,6 +32,7 @@ export interface AthleteProfile {
   level: "principiante" | "intermedio" | "avanzado";
   weeklyHours: string;
   strongSport: "natacion" | "ciclismo" | "carrera" | "equilibrado";
+  sportMode: "triathlon" | "running" | "cycling" | "swimming";
 }
 
 
@@ -260,6 +261,7 @@ const EMPTY: AthleteProfile = {
   runThresholdMin: "", runThresholdSec: "",
   swimThresholdMin: "", swimThresholdSec: "",
   level: "intermedio", weeklyHours: "", strongSport: "equilibrado",
+  sportMode: "triathlon",
 };
 
 function ProfilePageInner() {
@@ -369,6 +371,54 @@ function ProfilePageInner() {
           </div>
         </Card>
 
+        {/* Sport mode selector */}
+        <Card>
+          <SectionHeader
+            icon={
+              <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] text-violet-400" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 2l3 7h7l-5.5 4 2 7L12 16l-6.5 4 2-7L2 9h7z" />
+              </svg>
+            }
+            title="Modalidad deportiva"
+            sub="Elige el tipo de plan que quieres generar"
+          />
+          <div className="grid grid-cols-2 gap-2.5">
+            {([
+              { value: "swimming"  as const, label: "Natación",  desc: "Solo natación",          icon: <SwimIcon />, border: "border-cyan-500/50",    bg: "bg-cyan-500/10",    text: "text-cyan-300"    },
+              { value: "cycling"   as const, label: "Ciclismo",  desc: "Solo ciclismo",           icon: <BikeIcon />, border: "border-sky-500/50",     bg: "bg-sky-500/10",     text: "text-sky-300"     },
+              { value: "running"   as const, label: "Running",   desc: "Solo running",            icon: <RunIcon />,  border: "border-emerald-500/50", bg: "bg-emerald-500/10", text: "text-emerald-300" },
+              { value: "triathlon" as const, label: "Triatlón",  desc: "Nado · Bici · Carrera",  icon: (
+                  <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] text-violet-400" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 2l3 7h7l-5.5 4 2 7L12 16l-6.5 4 2-7L2 9h7z" />
+                  </svg>
+                ), border: "border-violet-500/50", bg: "bg-violet-500/10", text: "text-violet-300" },
+            ] as const).map((opt) => {
+              const selected = (profile.sportMode ?? "triathlon") === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setProfile((p) => ({ ...p, sportMode: opt.value }))}
+                  className={`flex flex-col items-center gap-2 rounded-2xl border p-4 transition-all active:scale-[0.97] ${
+                    selected
+                      ? `${opt.border} ${opt.bg} ${opt.text}`
+                      : "border-white/[0.08] bg-white/[0.03] text-muted-foreground hover:bg-white/[0.06]"
+                  }`}
+                >
+                  <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${selected ? "bg-white/[0.15]" : "bg-white/[0.05]"}`}>
+                    {opt.icon}
+                  </div>
+                  <div className="text-center">
+                    <div className="text-sm font-semibold">{opt.label}</div>
+                    <div className="mt-0.5 text-[10px] opacity-60">{opt.desc}</div>
+                  </div>
+                  {selected && <div className="h-1.5 w-1.5 rounded-full bg-current opacity-80" />}
+                </button>
+              );
+            })}
+          </div>
+        </Card>
+
         {/* Body metrics */}
         <Card>
           <SectionHeader icon={<BodyIcon />} title="Métricas Corporales" />
@@ -407,92 +457,100 @@ function ProfilePageInner() {
                 onChange={(v) => setProfile((p) => ({ ...p, level: v }))}
               />
             </div>
-            <div className="space-y-2">
-              <label className="text-xs font-medium text-muted-foreground">Deporte más fuerte</label>
-              <SelectChip
-                options={[
-                  { value: "natacion", label: "Natación" },
-                  { value: "ciclismo", label: "Ciclismo" },
-                  { value: "carrera", label: "Carrera" },
-                  { value: "equilibrado", label: "Equilibrado" },
-                ]}
-                value={profile.strongSport}
-                onChange={(v) => setProfile((p) => ({ ...p, strongSport: v }))}
-              />
-            </div>
+            {(profile.sportMode ?? "triathlon") === "triathlon" && (
+              <div className="space-y-2">
+                <label className="text-xs font-medium text-muted-foreground">Deporte más fuerte</label>
+                <SelectChip
+                  options={[
+                    { value: "natacion", label: "Natación" },
+                    { value: "ciclismo", label: "Ciclismo" },
+                    { value: "carrera", label: "Carrera" },
+                    { value: "equilibrado", label: "Equilibrado" },
+                  ]}
+                  value={profile.strongSport}
+                  onChange={(v) => setProfile((p) => ({ ...p, strongSport: v }))}
+                />
+              </div>
+            )}
           </div>
         </Card>
 
         {/* Cycling */}
-        <Card>
-          <SectionHeader
-            icon={<BikeIcon />}
-            title="Ciclismo"
-            sub={ftp > 0 ? `FTP: ${ftp} W · W/kg: ${profile.weight ? (ftp / parseFloat(profile.weight)).toFixed(2) : "—"}` : undefined}
-          />
-          <Field label="FTP — Potencia Funcional en Umbral" unit="W" value={profile.ftp} onChange={set("ftp")} placeholder="250" />
-          {ftp > 0 && (
-            <>
-              <div className="mt-4 flex items-center justify-between">
-                <span className="text-xs font-semibold text-foreground/80">Zonas Coggan</span>
-                <span className="text-xs text-muted-foreground">7 zonas</span>
-              </div>
-              <ZoneBar zones={calcCyclingZones(ftp)} />
-            </>
-          )}
-        </Card>
+        {["triathlon", "cycling"].includes(profile.sportMode ?? "triathlon") && (
+          <Card>
+            <SectionHeader
+              icon={<BikeIcon />}
+              title="Ciclismo"
+              sub={ftp > 0 ? `FTP: ${ftp} W · W/kg: ${profile.weight ? (ftp / parseFloat(profile.weight)).toFixed(2) : "—"}` : undefined}
+            />
+            <Field label="FTP — Potencia Funcional en Umbral" unit="W" value={profile.ftp} onChange={set("ftp")} placeholder="250" />
+            {ftp > 0 && (
+              <>
+                <div className="mt-4 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-foreground/80">Zonas Coggan</span>
+                  <span className="text-xs text-muted-foreground">7 zonas</span>
+                </div>
+                <ZoneBar zones={calcCyclingZones(ftp)} />
+              </>
+            )}
+          </Card>
+        )}
 
         {/* Running */}
-        <Card>
-          <SectionHeader
-            icon={<RunIcon />}
-            title="Running"
-            sub={runSecs > 0 ? `Umbral: ${secsToStr(runSecs)} /km` : undefined}
-          />
-          <PaceField
-            label="Pace en Umbral Lácteo"
-            unit="/ km"
-            minVal={profile.runThresholdMin}
-            secVal={profile.runThresholdSec}
-            onMin={set("runThresholdMin")}
-            onSec={set("runThresholdSec")}
-          />
-          {runSecs > 0 && (
-            <>
-              <div className="mt-4 flex items-center justify-between">
-                <span className="text-xs font-semibold text-foreground/80">Zonas de Entrenamiento</span>
-                <span className="text-xs text-muted-foreground">5 zonas por pace</span>
-              </div>
-              <ZoneBar zones={calcRunZones(runSecs)} />
-            </>
-          )}
-        </Card>
+        {["triathlon", "running"].includes(profile.sportMode ?? "triathlon") && (
+          <Card>
+            <SectionHeader
+              icon={<RunIcon />}
+              title="Running"
+              sub={runSecs > 0 ? `Umbral: ${secsToStr(runSecs)} /km` : undefined}
+            />
+            <PaceField
+              label="Pace en Umbral Lácteo"
+              unit="/ km"
+              minVal={profile.runThresholdMin}
+              secVal={profile.runThresholdSec}
+              onMin={set("runThresholdMin")}
+              onSec={set("runThresholdSec")}
+            />
+            {runSecs > 0 && (
+              <>
+                <div className="mt-4 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-foreground/80">Zonas de Entrenamiento</span>
+                  <span className="text-xs text-muted-foreground">5 zonas por pace</span>
+                </div>
+                <ZoneBar zones={calcRunZones(runSecs)} />
+              </>
+            )}
+          </Card>
+        )}
 
         {/* Swimming */}
-        <Card>
-          <SectionHeader
-            icon={<SwimIcon />}
-            title="Natación"
-            sub={swimSecs > 0 ? `CSS: ${secsToStr(swimSecs)} /100m` : undefined}
-          />
-          <PaceField
-            label="CSS — Critical Swim Speed"
-            unit="/ 100m"
-            minVal={profile.swimThresholdMin}
-            secVal={profile.swimThresholdSec}
-            onMin={set("swimThresholdMin")}
-            onSec={set("swimThresholdSec")}
-          />
-          {swimSecs > 0 && (
-            <>
-              <div className="mt-4 flex items-center justify-between">
-                <span className="text-xs font-semibold text-foreground/80">Zonas de Entrenamiento</span>
-                <span className="text-xs text-muted-foreground">5 zonas por pace</span>
-              </div>
-              <ZoneBar zones={calcSwimZones(swimSecs)} />
-            </>
-          )}
-        </Card>
+        {["triathlon", "swimming"].includes(profile.sportMode ?? "triathlon") && (
+          <Card>
+            <SectionHeader
+              icon={<SwimIcon />}
+              title="Natación"
+              sub={swimSecs > 0 ? `CSS: ${secsToStr(swimSecs)} /100m` : undefined}
+            />
+            <PaceField
+              label="CSS — Critical Swim Speed"
+              unit="/ 100m"
+              minVal={profile.swimThresholdMin}
+              secVal={profile.swimThresholdSec}
+              onMin={set("swimThresholdMin")}
+              onSec={set("swimThresholdSec")}
+            />
+            {swimSecs > 0 && (
+              <>
+                <div className="mt-4 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-foreground/80">Zonas de Entrenamiento</span>
+                  <span className="text-xs text-muted-foreground">5 zonas por pace</span>
+                </div>
+                <ZoneBar zones={calcSwimZones(swimSecs)} />
+              </>
+            )}
+          </Card>
+        )}
 
         {/* Strava Integration */}
         <Card>
