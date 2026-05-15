@@ -136,7 +136,7 @@ export default function CalendarioPage() {
         <div className="mx-auto max-w-2xl px-4 pt-20 flex flex-col items-center gap-4 text-center">
           <div className="text-5xl">🗓️</div>
           <p className="text-sm font-semibold text-foreground">Sin plan generado</p>
-          <p className="text-xs text-muted-foreground max-w-xs">Ve a la pestaña Plan IA, selecciona una carrera y genera tu plan para ver la vista semanal.</p>
+          <p className="text-xs text-muted-foreground max-w-xs">Ve a la pestaña Planificación, selecciona una carrera y genera tu plan para ver la vista semanal.</p>
         </div>
       </div>
     );
