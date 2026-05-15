@@ -12,6 +12,9 @@ import { saveWeekLog, loadWeekLog, analyzeCompliance } from "@/lib/compliance";
 import type { WeekLog, SessionLog, SessionStatus } from "@/lib/compliance";
 import { getStravaToken, fetchRecentActivities } from "@/lib/strava";
 import { syncActivitiesToPlan, getPlanStartMonday } from "@/lib/strava-sync";
+import { saveWellness, loadTodayWellness, loadRecentWellness } from "@/lib/wellness";
+import type { WellnessEntry } from "@/lib/wellness";
+import { aiNotesKey } from "@/lib/constants";
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -289,6 +292,134 @@ function CompliancePanel({ week, savedLog, draft, onDraftChange, onSave, onApply
   );
 }
 
+// ─── AI types ────────────────────────────────────────────────────────────────
+
+interface AiPlanNotes {
+  planOverview: string;
+  weekNotes: { week: number; note: string; focus: string }[];
+}
+
+interface AiAdaptResult {
+  volumeMultiplier: number;
+  removeIntensity: boolean;
+  note: string;
+  adjustedTss: number;
+  sessionAdjustments: { day: string; change: string; reason: string }[];
+  keyFocus: string;
+}
+
+// ─── Wellness widget ──────────────────────────────────────────────────────────
+
+const WELLNESS_LABELS: Record<string, { label: string; low: string; high: string }> = {
+  fatigue:  { label: "Fatiga",        low: "Fresco",    high: "Muy cansado" },
+  sleep:    { label: "Sueño",         low: "Muy malo",  high: "Excelente"   },
+  soreness: { label: "Dolor muscular",low: "Sin dolor", high: "Muy dolorido"},
+  mood:     { label: "Estado ánimo",  low: "Bajo",      high: "Excelente"   },
+};
+
+function WellnessSlider({ field, value, onChange }: { field: string; value: number; onChange: (v: number) => void }) {
+  const meta = WELLNESS_LABELS[field];
+  const colors = field === "fatigue" || field === "soreness"
+    ? ["bg-emerald-500","bg-emerald-400","bg-yellow-400","bg-orange-400","bg-red-500"]
+    : ["bg-red-500","bg-orange-400","bg-yellow-400","bg-emerald-400","bg-emerald-500"];
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] font-medium text-foreground/80">{meta.label}</span>
+        <div className="flex gap-1">
+          {[1,2,3,4,5].map((v) => (
+            <button
+              key={v}
+              onClick={() => onChange(v)}
+              className={`h-5 w-5 rounded-full border transition-all text-[9px] font-bold ${
+                value === v ? `${colors[v-1]} border-transparent text-white` : "border-white/20 text-muted-foreground hover:border-white/40"
+              }`}
+            >
+              {v}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="flex justify-between text-[9px] text-muted-foreground/50">
+        <span>{meta.low}</span><span>{meta.high}</span>
+      </div>
+    </div>
+  );
+}
+
+function WellnessWidget({ athleteId }: { athleteId: string }) {
+  const today = new Date().toISOString().split("T")[0];
+  const existing = loadTodayWellness(athleteId);
+  const [saved, setSaved] = useState(!!existing);
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<Omit<WellnessEntry, "date">>({
+    fatigue: existing?.fatigue ?? 3,
+    sleep: existing?.sleep ?? 3,
+    soreness: existing?.soreness ?? 1,
+    mood: existing?.mood ?? 3,
+    note: existing?.note ?? "",
+  });
+
+  function handleSave() {
+    saveWellness(athleteId, { ...draft, date: today });
+    setSaved(true);
+    setOpen(false);
+  }
+
+  const avgStress = (draft.fatigue + draft.soreness) / 2;
+  const stressColor = avgStress >= 4 ? "text-red-400" : avgStress >= 3 ? "text-amber-400" : "text-emerald-400";
+  const stressLabel = avgStress >= 4 ? "Alta carga" : avgStress >= 3 ? "Carga moderada" : "Bien recuperado";
+
+  return (
+    <div className="rounded-2xl border border-white/[0.07] bg-card overflow-hidden">
+      <button
+        onClick={() => setOpen(!open)}
+        className="w-full flex items-center gap-3 p-4 hover:bg-white/[0.02] transition-colors text-left"
+      >
+        <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-lg">
+          {saved ? "✅" : "📊"}
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold text-foreground">Bienestar de hoy</p>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            {saved ? <span className={stressColor}>{stressLabel} · {today}</span> : "Registra cómo te sientes"}
+          </p>
+        </div>
+        <svg viewBox="0 0 24 24" className={`h-4 w-4 flex-shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M6 9l6 6 6-6"/>
+        </svg>
+      </button>
+      {open && (
+        <div className="border-t border-white/[0.06] px-4 py-4 space-y-4">
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">¿Cómo estás hoy? (usado para adaptar entrenamientos con IA)</p>
+          {(["fatigue","sleep","soreness","mood"] as const).map((f) => (
+            <WellnessSlider
+              key={f}
+              field={f}
+              value={draft[f]}
+              onChange={(v) => setDraft((d) => ({ ...d, [f]: v }))}
+            />
+          ))}
+          <textarea
+            value={draft.note}
+            onChange={(e) => setDraft((d) => ({ ...d, note: e.target.value }))}
+            placeholder="Nota opcional (lesión, estrés, viaje...)"
+            rows={2}
+            className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2 text-[11px] text-foreground placeholder:text-muted-foreground/40 outline-none resize-none focus:border-violet-500/40"
+          />
+          <button
+            onClick={handleSave}
+            className="w-full rounded-xl py-2.5 text-xs font-semibold text-white transition-all"
+            style={{ background: "linear-gradient(135deg,#a78bfa,#818cf8)" }}
+          >
+            Guardar bienestar
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function PlanPage() {
@@ -305,6 +436,10 @@ export default function PlanPage() {
   const [draftLog, setDraftLog] = useState<{ weekNum: number; logs: SessionLog[]; generalNote: string } | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
+  const [aiNotes, setAiNotes] = useState<AiPlanNotes | null>(null);
+  const [aiNotesLoading, setAiNotesLoading] = useState(false);
+  const [aiAdapting, setAiAdapting] = useState<number | null>(null);
+  const [aiAdaptResult, setAiAdaptResult] = useState<{ weekNum: number; result: AiAdaptResult } | null>(null);
 
   useEffect(() => {
     if (!activeAthleteId) return;
@@ -318,6 +453,8 @@ export default function PlanPage() {
     if (savedRace) { try { setSelectedRace(JSON.parse(savedRace)); } catch { /* ignore */ } } else { setSelectedRace(null); }
     const savedRaces = localStorage.getItem(planRacesKey(activeAthleteId));
     if (savedRaces) { try { setPlanRaces(JSON.parse(savedRaces)); } catch { /* ignore */ } } else { setPlanRaces([]); }
+    const savedAiNotes = localStorage.getItem(aiNotesKey(activeAthleteId));
+    if (savedAiNotes) { try { setAiNotes(JSON.parse(savedAiNotes)); } catch { /* ignore */ } } else { setAiNotes(null); }
   }, [activeAthleteId]);
 
   // Load all week logs whenever the plan changes
@@ -344,10 +481,13 @@ export default function PlanPage() {
     const generated = buildPlan(profile, race);
     setPlan(generated);
     setExpandedWeek(1);
+    setAiNotes(null);
+    setAiAdaptResult(null);
     savePlanStartDate();
     localStorage.setItem(planKey(activeAthleteId), JSON.stringify(generated));
     localStorage.setItem(planRaceKey(activeAthleteId), JSON.stringify(race));
     localStorage.removeItem(planRacesKey(activeAthleteId));
+    localStorage.removeItem(aiNotesKey(activeAthleteId));
   }
 
   function generateCombinedPlan() {
@@ -360,10 +500,13 @@ export default function PlanPage() {
     const generated = buildCombinedPlan(profile, sorted);
     setPlan(generated);
     setExpandedWeek(1);
+    setAiNotes(null);
+    setAiAdaptResult(null);
     savePlanStartDate();
     localStorage.setItem(planKey(activeAthleteId), JSON.stringify(generated));
     localStorage.setItem(planRaceKey(activeAthleteId), JSON.stringify(primary));
     localStorage.setItem(planRacesKey(activeAthleteId), JSON.stringify(sorted));
+    localStorage.removeItem(aiNotesKey(activeAthleteId));
   }
 
   async function syncFromStrava() {
@@ -454,6 +597,95 @@ export default function PlanPage() {
     const newPlan = plan.map((w) => (w.week === nextWeek.week ? adapted : w));
     setPlan(newPlan);
     localStorage.setItem(planKey(activeAthleteId), JSON.stringify(newPlan));
+  }
+
+  async function generateAiPlanNotes() {
+    if (!plan.length || !selectedRace || !profile || !activeAthleteId) return;
+    setAiNotesLoading(true);
+    try {
+      const planSummary = {
+        totalWeeks: plan.length,
+        weeks: plan.map((w) => ({
+          week: w.week,
+          phase: w.phase,
+          totalHours: w.totalHours,
+          tss: w.tss,
+          sports: [...new Set(w.sessions.map((s) => s.sport))],
+        })),
+      };
+      const res = await fetch("/api/ai-plan-notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ athleteProfile: profile, race: selectedRace, planSummary }),
+      });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      setAiNotes(data);
+      localStorage.setItem(aiNotesKey(activeAthleteId), JSON.stringify(data));
+    } catch (e) {
+      console.error("AI plan notes error:", e);
+    } finally {
+      setAiNotesLoading(false);
+    }
+  }
+
+  async function applyAiAdaptation(weekNum: number) {
+    const nextWeek = plan.find((w) => w.week === weekNum + 1);
+    if (!nextWeek || !profile || !activeAthleteId) return;
+    setAiAdapting(weekNum);
+    try {
+      const wellnessRecent = loadRecentWellness(activeAthleteId, 7);
+      const log = weekLogs[weekNum];
+      const complianceSummary = log
+        ? (() => {
+            const analysis = analyzeCompliance(log, plan.find((w) => w.week === weekNum)!.sessions);
+            return `${Math.round(analysis.complianceRate * 100)}% cumplimiento esta semana. ${analysis.summary}`;
+          })()
+        : "Sin datos de cumplimiento esta semana";
+
+      const res = await fetch("/api/ai-adapt-week", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          athleteProfile: profile,
+          nextWeek: {
+            week: nextWeek.week,
+            phase: nextWeek.phase,
+            totalHours: nextWeek.totalHours,
+            tss: nextWeek.tss,
+            sessions: nextWeek.sessions.map((s) => ({
+              day: s.day, sport: s.sport, type: s.type, duration: s.duration, intensity: s.intensity,
+            })),
+          },
+          wellnessRecent,
+          complianceSummary,
+        }),
+      });
+      const data: AiAdaptResult = await res.json();
+      if ((data as { error?: string }).error) throw new Error((data as { error?: string }).error);
+
+      // Apply the adaptation to the plan
+      const adapted: WeekPlan = {
+        ...nextWeek,
+        tss: data.adjustedTss || Math.round(nextWeek.tss * data.volumeMultiplier),
+        totalHours: Math.round(nextWeek.totalHours * data.volumeMultiplier * 10) / 10,
+        phase: data.volumeMultiplier < 0.9 ? `${nextWeek.phase} ↓` : nextWeek.phase,
+        sessions: nextWeek.sessions.map((s) => ({
+          ...s,
+          duration: Math.max(20, Math.round(s.duration * data.volumeMultiplier)),
+          intensity: data.removeIntensity && s.intensity === "Alto" ? "Moderado" : s.intensity,
+        })),
+      };
+
+      const newPlan = plan.map((w) => (w.week === nextWeek.week ? adapted : w));
+      setPlan(newPlan);
+      localStorage.setItem(planKey(activeAthleteId), JSON.stringify(newPlan));
+      setAiAdaptResult({ weekNum, result: data });
+    } catch (e) {
+      console.error("AI adapt error:", e);
+    } finally {
+      setAiAdapting(null);
+    }
   }
 
   const hasProfile = profile && profile.name && profile.ftp;
@@ -649,6 +881,65 @@ export default function PlanPage() {
               </button>
             </Card>
 
+            {/* Wellness widget */}
+            <WellnessWidget athleteId={activeAthleteId!} />
+
+            {/* AI plan analysis */}
+            <Card className="flex items-center gap-3">
+              <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-lg">
+                🤖
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-foreground">Análisis IA del plan</p>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {aiNotes ? "Notas de coaching personalizadas generadas" : "Genera notas de coaching con Claude"}
+                </p>
+              </div>
+              <button
+                onClick={generateAiPlanNotes}
+                disabled={aiNotesLoading}
+                className={`flex-shrink-0 flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-all ${
+                  aiNotesLoading
+                    ? "bg-violet-500/10 text-violet-300/50 border border-violet-500/20 cursor-not-allowed"
+                    : aiNotes
+                    ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                    : "bg-violet-500/10 text-violet-300 border border-violet-500/30 hover:bg-violet-500/20"
+                }`}
+              >
+                {aiNotesLoading ? (
+                  <><svg viewBox="0 0 24 24" className="h-3.5 w-3.5 animate-spin" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>Analizando…</>
+                ) : aiNotes ? "✓ Actualizar" : "Analizar"}
+              </button>
+            </Card>
+
+            {/* AI plan overview note */}
+            {aiNotes?.planOverview && (
+              <div className="rounded-2xl border border-violet-500/20 bg-violet-500/5 px-4 py-3 flex gap-3">
+                <span className="text-base flex-shrink-0">🤖</span>
+                <p className="text-xs text-violet-200/80 leading-relaxed">{aiNotes.planOverview}</p>
+              </div>
+            )}
+
+            {/* AI adapt result banner */}
+            {aiAdaptResult && (
+              <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/5 px-4 py-3 space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm">✨</span>
+                  <p className="text-xs font-semibold text-emerald-300">Semana {aiAdaptResult.weekNum + 1} adaptada con IA</p>
+                  <button onClick={() => setAiAdaptResult(null)} className="ml-auto text-muted-foreground hover:text-foreground text-xs">✕</button>
+                </div>
+                <p className="text-[11px] text-emerald-200/70 leading-relaxed">{aiAdaptResult.result.note}</p>
+                <div className="flex flex-wrap gap-2 mt-1">
+                  {aiAdaptResult.result.keyFocus && (
+                    <p className="text-[10px] text-emerald-300/60">Foco: <span className="font-semibold">{aiAdaptResult.result.keyFocus}</span></p>
+                  )}
+                  {(aiAdaptResult.result as { keyFocus: string; methodologyNote?: string }).methodologyNote && (
+                    <p className="text-[10px] text-violet-300/60 italic">{(aiAdaptResult.result as { keyFocus: string; methodologyNote?: string }).methodologyNote}</p>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Export full plan */}
             <Card className="flex items-center gap-3">
               <div className="flex-1">
@@ -765,6 +1056,27 @@ export default function PlanPage() {
                   </div>
                 )}
 
+                {/* AI coaching note for this week */}
+                {aiNotes && (() => {
+                  const weekNote = aiNotes.weekNotes.find((n) => n.week === week.week);
+                  return weekNote ? (
+                    <div className="border-t border-violet-500/10 bg-violet-500/[0.03] px-4 py-2.5 flex gap-2.5 items-start">
+                      <span className="text-sm flex-shrink-0 mt-0.5">🤖</span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                          <p className="text-[10px] font-semibold text-violet-400">{weekNote.focus}</p>
+                          {(weekNote as { focus: string; note: string; methodology?: string }).methodology && (
+                            <span className="rounded-full border border-violet-500/20 bg-violet-500/10 px-1.5 py-0.5 text-[9px] text-violet-400/70">
+                              {(weekNote as { focus: string; note: string; methodology?: string }).methodology}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-violet-200/70 leading-relaxed">{weekNote.note}</p>
+                      </div>
+                    </div>
+                  ) : null;
+                })()}
+
                 {/* Compliance panel */}
                 {complianceOpen === week.week && (
                   <CompliancePanel
@@ -776,6 +1088,27 @@ export default function PlanPage() {
                     onApplyAdaptation={() => applyAdaptation(week.week)}
                     hasNextWeek={week.week < plan.length}
                   />
+                )}
+
+                {/* AI adapt button — shown when compliance is saved and next week exists */}
+                {weekLogs[week.week] && week.week < plan.length && (
+                  <div className="border-t border-white/[0.04] px-4 py-2.5">
+                    <button
+                      onClick={() => applyAiAdaptation(week.week)}
+                      disabled={aiAdapting === week.week}
+                      className={`w-full flex items-center justify-center gap-2 rounded-xl border py-2 text-xs font-semibold transition-colors ${
+                        aiAdapting === week.week
+                          ? "border-violet-500/20 bg-violet-500/5 text-violet-300/50 cursor-not-allowed"
+                          : "border-violet-500/30 bg-violet-500/10 text-violet-300 hover:bg-violet-500/20"
+                      }`}
+                    >
+                      {aiAdapting === week.week ? (
+                        <><svg viewBox="0 0 24 24" className="h-3.5 w-3.5 animate-spin" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>Adaptando con IA…</>
+                      ) : (
+                        <>✨ Adaptar semana {week.week + 1} con IA</>
+                      )}
+                    </button>
+                  </div>
                 )}
               </Card>
             ))}

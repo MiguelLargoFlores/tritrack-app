@@ -10,3 +10,5 @@ export const weekLogKey   = (id: string, weekNum: number) => `tritrack_weeklog_$
 export const stravaTokenKey = (id: string) => `tritrack_strava_${id}`;
 export const actualTssKey   = (id: string) => `tritrack_actual_tss_${id}`;
 export const planStartKey   = (id: string) => `tritrack_plan_start_${id}`;
+export const wellnessKey    = (id: string) => `tritrack_wellness_${id}`;
+export const aiNotesKey     = (id: string) => `tritrack_ai_notes_${id}`;
