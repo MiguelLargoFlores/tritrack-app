@@ -110,23 +110,24 @@ Usando los principios de Friel, Daniels, Coggan, Seiler, Lydiard, Canova, Newsom
 - En semanas de descarga: explicar que la supercompensación ocurre AHORA
 - En el taper: calmar la ansiedad ("sensación de piernas pesadas es normal y es señal positiva")
 - Ser motivadoras pero técnicas, no genéricas
+- IMPORTANTE: las notas deben ser BREVES (máximo 20 palabras por nota) para no superar el límite de respuesta
 
 Devuelve EXACTAMENTE este JSON (sin texto adicional):
 {
-  "planOverview": "<análisis del plan de 3-4 frases: qué tipo de periodización usa, cuántas fases hay, cuál es el objetivo fisiológico central, y un dato específico basado en el FTP/ritmos del atleta>",
+  "planOverview": "<análisis del plan en 2 frases máximo>",
   "weekNotes": [
     {
       "week": <número>,
-      "note": "<nota técnica y motivadora de 1-2 frases, específica para esa fase y semana>",
-      "focus": "<adaptación fisiológica clave en 3-5 palabras>",
-      "methodology": "<entrenador o principio que guía esta semana, ej: 'Base aeróbica Lydiard' o 'Sweet Spot Coggan' o 'Regla 80/20 Seiler'>"
+      "note": "<consejo técnico en 1 frase corta, máximo 20 palabras>",
+      "focus": "<3-4 palabras>",
+      "methodology": "<entrenador o principio, 2-3 palabras>"
     }
   ]
 }`;
 
     const response = await client.messages.create({
       model: "claude-haiku-4-5",
-      max_tokens: 4000,
+      max_tokens: 8000,
       system: [
         {
           type: "text",
