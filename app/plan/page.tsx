@@ -438,6 +438,7 @@ export default function PlanPage() {
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
   const [aiNotes, setAiNotes] = useState<AiPlanNotes | null>(null);
   const [aiNotesLoading, setAiNotesLoading] = useState(false);
+  const [aiNotesError, setAiNotesError] = useState<string | null>(null);
   const [aiAdapting, setAiAdapting] = useState<number | null>(null);
   const [aiAdaptResult, setAiAdaptResult] = useState<{ weekNum: number; result: AiAdaptResult } | null>(null);
 
@@ -602,6 +603,7 @@ export default function PlanPage() {
   async function generateAiPlanNotes() {
     if (!plan.length || !selectedRace || !profile || !activeAthleteId) return;
     setAiNotesLoading(true);
+    setAiNotesError(null);
     try {
       const planSummary = {
         totalWeeks: plan.length,
@@ -620,10 +622,13 @@ export default function PlanPage() {
       });
       const data = await res.json();
       if (data.error) throw new Error(data.error);
+      if (!data.weekNotes || !Array.isArray(data.weekNotes)) throw new Error("Respuesta inválida de la IA");
       setAiNotes(data);
       localStorage.setItem(aiNotesKey(activeAthleteId), JSON.stringify(data));
     } catch (e) {
-      console.error("AI plan notes error:", e);
+      const msg = e instanceof Error ? e.message : "Error desconocido";
+      console.error("AI plan notes error:", msg);
+      setAiNotesError(msg);
     } finally {
       setAiNotesLoading(false);
     }
@@ -911,6 +916,17 @@ export default function PlanPage() {
                 ) : aiNotes ? "✓ Actualizar" : "Analizar"}
               </button>
             </Card>
+
+            {/* AI error */}
+            {aiNotesError && (
+              <div className="rounded-2xl border border-red-500/20 bg-red-500/5 px-4 py-3 flex gap-3">
+                <span className="text-base flex-shrink-0">⚠️</span>
+                <div>
+                  <p className="text-xs font-semibold text-red-400">Error al analizar el plan</p>
+                  <p className="text-[11px] text-red-300/70 mt-0.5">{aiNotesError}</p>
+                </div>
+              </div>
+            )}
 
             {/* AI plan overview note */}
             {aiNotes?.planOverview && (
